@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\Comparator;
 
+use function array_diff_key;
 use function array_is_list;
 use function array_key_exists;
 use function array_replace;
@@ -30,6 +31,7 @@ use function uasort;
 use function usort;
 use ArrayIterator;
 use ReflectionReference;
+use SebastianBergmann\Exporter\Exporter;
 use SebastianBergmann\Exporter\ObjectNotSupportedException;
 
 /**
@@ -73,30 +75,16 @@ class ArrayComparator extends Comparator
             }
         }
 
-        $remaining        = $actual;
-        $actualAsString   = "Array (\n";
-        $expectedAsString = "Array (\n";
-        $equal            = true;
         $exporter         = $this->exporter();
+        $withKeys         = !($canonicalize && $isList);
+        $remaining        = array_diff_key($actual, $expected);
+        $equal            = $remaining === [] && array_diff_key($expected, $actual) === [];
+        $expectedAsString = "Array (\n";
+        $actualAsString   = "Array (\n";
 
         foreach ($expected as $key => $value) {
-            unset($remaining[$key]);
-
             if (!array_key_exists($key, $actual)) {
-                if ($canonicalize && $isList) {
-                    $expectedAsString .= sprintf(
-                        "    %s\n",
-                        $exporter->shortenedExport($value),
-                    );
-                } else {
-                    $expectedAsString .= sprintf(
-                        "    %s => %s\n",
-                        $exporter->export($key),
-                        $exporter->shortenedExport($value),
-                    );
-                }
-
-                $equal = false;
+                $expectedAsString .= $this->element($exporter, $key, $exporter->shortenedExport($value), $withKeys);
 
                 continue;
             }
@@ -106,89 +94,80 @@ class ArrayComparator extends Comparator
 
                 /** @phpstan-ignore arguments.count */
                 $comparator->assertEquals($value, $actual[$key], $delta, $canonicalize, $ignoreCase, $processed);
-
-                if ($canonicalize && $isList) {
-                    $expectedAsString .= sprintf(
-                        "    %s\n",
-                        $exporter->shortenedExport($value),
-                    );
-
-                    $actualAsString .= sprintf(
-                        "    %s\n",
-                        $exporter->shortenedExport($actual[$key]),
-                    );
-                } else {
-                    $expectedAsString .= sprintf(
-                        "    %s => %s\n",
-                        $exporter->export($key),
-                        $exporter->shortenedExport($value),
-                    );
-
-                    $actualAsString .= sprintf(
-                        "    %s => %s\n",
-                        $exporter->export($key),
-                        $exporter->shortenedExport($actual[$key]),
-                    );
-                }
             } catch (ComparisonFailure $e) {
-                if ($canonicalize && $isList) {
-                    $expectedAsString .= sprintf(
-                        "    %s\n",
-                        $e->getExpectedAsString() !== '' ? $this->indent($e->getExpectedAsString()) : $exporter->shortenedExport($e->getExpected()),
-                    );
+                if ($equal) {
+                    foreach ($expected as $equalKey => $equalValue) {
+                        if ($equalKey === $key) {
+                            break;
+                        }
 
-                    $actualAsString .= sprintf(
-                        "    %s\n",
-                        $e->getActualAsString() !== '' ? $this->indent($e->getActualAsString()) : $exporter->shortenedExport($e->getActual()),
-                    );
-                } else {
-                    $expectedAsString .= sprintf(
-                        "    %s => %s\n",
-                        $exporter->export($key),
-                        $e->getExpectedAsString() !== '' ? $this->indent($e->getExpectedAsString()) : $exporter->shortenedExport($e->getExpected()),
-                    );
+                        assert(array_key_exists($equalKey, $actual));
 
-                    $actualAsString .= sprintf(
-                        "    %s => %s\n",
-                        $exporter->export($key),
-                        $e->getActualAsString() !== '' ? $this->indent($e->getActualAsString()) : $exporter->shortenedExport($e->getActual()),
-                    );
+                        $expectedAsString .= $this->element($exporter, $equalKey, $exporter->shortenedExport($equalValue), $withKeys);
+                        $actualAsString .= $this->element($exporter, $equalKey, $exporter->shortenedExport($actual[$equalKey]), $withKeys);
+                    }
+
+                    $equal = false;
                 }
 
-                $equal = false;
+                $expectedAsString .= $this->element(
+                    $exporter,
+                    $key,
+                    $e->getExpectedAsString() !== '' ? $this->indent($e->getExpectedAsString()) : $exporter->shortenedExport($e->getExpected()),
+                    $withKeys,
+                );
+
+                $actualAsString .= $this->element(
+                    $exporter,
+                    $key,
+                    $e->getActualAsString() !== '' ? $this->indent($e->getActualAsString()) : $exporter->shortenedExport($e->getActual()),
+                    $withKeys,
+                );
+
+                continue;
             }
+
+            // Exporting is expensive and only needed for the failure message:
+            // elements before the first difference are exported when it is found
+            if ($equal) {
+                continue;
+            }
+
+            $expectedAsString .= $this->element($exporter, $key, $exporter->shortenedExport($value), $withKeys);
+            $actualAsString .= $this->element($exporter, $key, $exporter->shortenedExport($actual[$key]), $withKeys);
+        }
+
+        if ($equal) {
+            return;
         }
 
         foreach ($remaining as $key => $value) {
-            if ($canonicalize && $isList) {
-                $actualAsString .= sprintf(
-                    "    %s\n",
-                    $exporter->shortenedExport($value),
-                );
-            } else {
-                $actualAsString .= sprintf(
-                    "    %s => %s\n",
-                    $exporter->export($key),
-                    $exporter->shortenedExport($value),
-                );
-            }
-
-            $equal = false;
+            $actualAsString .= $this->element($exporter, $key, $exporter->shortenedExport($value), $withKeys);
         }
 
         $expectedAsString .= ')';
         $actualAsString .= ')';
 
-        if (!$equal) {
-            throw new ComparisonFailure(
-                $expected,
-                $actual,
-                $expectedAsString,
-                $actualAsString,
-                'Failed asserting that two arrays are equal.',
-                $this->contextLines(),
-            );
+        throw new ComparisonFailure(
+            $expected,
+            $actual,
+            $expectedAsString,
+            $actualAsString,
+            'Failed asserting that two arrays are equal.',
+            $this->contextLines(),
+        );
+    }
+
+    /**
+     * @throws ObjectNotSupportedException
+     */
+    private function element(Exporter $exporter, int|string $key, string $value, bool $withKey): string
+    {
+        if (!$withKey) {
+            return sprintf("    %s\n", $value);
         }
+
+        return sprintf("    %s => %s\n", $exporter->export($key), $value);
     }
 
     private function indent(string $lines): string

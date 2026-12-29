@@ -11,6 +11,9 @@ namespace SebastianBergmann\Comparator;
 
 use const STDIN;
 use const STDOUT;
+use function memory_get_peak_usage;
+use function memory_get_usage;
+use function memory_reset_peak_usage;
 use function str_repeat;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -312,6 +315,41 @@ final class ArrayComparatorTest extends TestCase
                 ['Some really long string that just keeps going and going and going but contains important clue XYZ and more behind'],
                 ['Some really long string that just keeps going and going and going but contains important clue HERE and more behind'],
             ],
+            'equal elements around a difference are shown with their integer keys and their own values' => [
+                "
+--- Expected
++++ Actual
+@@ @@
+ Array (
+-    3 => 1
+-    5 => 'expected'
+-    8 => 2
++    3 => '1'
++    5 => 'actual'
++    8 => '2'
+ )
+",
+                [3 => 1, 5 => 'expected', 8 => 2],
+                [8 => '2', 5 => 'actual', 3 => '1'],
+            ],
+            'canonicalized diff omits indices and shortens equal elements before a difference' => [
+                '
+--- Expected
++++ Actual
+@@ @@
+     [...]
+     Array (
+         3
+-        4
++        5
+     )
+ )
+',
+                ['a', [2, 1], [3, 4]],
+                [[3, 5], [1, 2], 'a'],
+                0.0,
+                true,
+            ],
             'canonicalized diff omits indices and shows only surplus element' => [
                 "
 --- Expected
@@ -421,6 +459,21 @@ final class ArrayComparatorTest extends TestCase
         $this->assertTrue(
             $this->comparator->accepts([], []),
         );
+    }
+
+    public function testDoesNotExportElementsWhenArraysAreEqual(): void
+    {
+        $string   = str_repeat('x', 4 * 1024 * 1024);
+        $expected = [1, $string];
+        $actual   = ['1', $string];
+
+        memory_reset_peak_usage();
+
+        $before = memory_get_usage();
+
+        $this->comparator->assertEquals($expected, $actual);
+
+        $this->assertLessThan(1024 * 1024, memory_get_peak_usage() - $before);
     }
 
     public function testSortingTerminatesForSelfReferencingArrays(): void
