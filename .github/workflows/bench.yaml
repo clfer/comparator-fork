@@ -1,0 +1,36 @@
+name: Timings
+on:
+  push:
+    branches: [investigate-timings]
+permissions:
+  contents: read
+jobs:
+  timings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.3', coverage: none}
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.5', coverage: none, tools: composer}
+      - name: Prepare the four versions of the library
+        run: |
+          git worktree add lib/7.1-old  7dc267b
+          git worktree add lib/7.1-new  50102be
+          git worktree add lib/main-old ff7e145
+          git worktree add lib/main-new 8fc6fed
+          for d in lib/*; do composer install -q --no-dev --no-interaction -d "$d"; done
+          cmp lib/7.1-old/composer.lock lib/7.1-new/composer.lock
+          cmp lib/main-old/composer.lock lib/main-new/composer.lock
+      - name: Machine and PHP
+        run: |
+          lscpu; uptime
+          for v in 8.3 8.5; do php$v -v; php$v -m | tr "\n" " "; php$v -i | grep -iE '^(Debug Build|Thread Safety|Compiler|opcache.enable_cli|opcache.jit |Zend Extension Build)' || true; done
+          git diff --stat 7dc267b 50102be -- src; git diff --stat ff7e145 8fc6fed -- src
+      - name: 180 runs
+        run: bash bench/run.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: results, path: results.csv}
