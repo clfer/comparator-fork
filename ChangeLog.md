@@ -2,6 +2,12 @@
 
 All notable changes are documented in this file using the [Keep a CHANGELOG](http://keepachangelog.com/) principles.
 
+## [7.1.10] - 2026-MM-DD
+
+### Fixed
+
+* Comparing arrays or objects that are equal is slow and uses more memory than necessary because their elements are exported for a failure message that is not needed
+
 ## [7.1.9] - 2026-12-14
 
 ### Fixed
@@ -339,6 +345,7 @@ All notable changes are documented in this file using the [Keep a CHANGELOG](htt
 * Added `SebastianBergmann\Comparator\Factory::reset()` to unregister all non-default comparators
 * Added support for `phpunit/phpunit-mock-objects` version `^5.0`
 
+[7.1.10]: https://github.com/sebastianbergmann/comparator/compare/7.1.9...7.1
 [7.1.9]: https://github.com/sebastianbergmann/comparator/compare/7.1.8...7.1.9
 [7.1.8]: https://github.com/sebastianbergmann/comparator/compare/7.1.7...7.1.8
 [7.1.7]: https://github.com/sebastianbergmann/comparator/compare/7.1.6...7.1.7
