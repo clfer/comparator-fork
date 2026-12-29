@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\Comparator;
 
+use function spl_object_id;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Small;
@@ -162,5 +163,50 @@ final class ObjectComparatorTest extends TestCase
         $this->expectExceptionMessage($message);
 
         $this->comparator->assertEquals($expected, $actual, $delta);
+    }
+
+    public function testRecordsComparedPairsByTheIdsOfTheirObjects(): void
+    {
+        $first  = new SampleClass(4, 8, 15);
+        $second = new SampleClass(4, 8, 15);
+        $third  = new SampleClass(4, 8, 15);
+
+        $processed = [];
+
+        $this->comparator->assertEquals($first, $second, 0.0, false, false, $processed);
+        $this->comparator->assertEquals($second, $first, 0.0, false, false, $processed);
+        $this->comparator->assertEquals($third, $first, 0.0, false, false, $processed);
+
+        $this->assertSame(
+            [
+                spl_object_id($second) . '-' . spl_object_id($first) => [$second, $first],
+                spl_object_id($first) . '-' . spl_object_id($third)  => [$first, $third],
+            ],
+            $processed,
+        );
+    }
+
+    public function testDoesNotCompareTheSamePairAgain(): void
+    {
+        $expected = new SampleClass(4, 8, 15);
+        $actual   = new SampleClass(16, 23, 42);
+
+        $processed = [];
+
+        try {
+            $this->comparator->assertEquals($expected, $actual, 0.0, false, false, $processed);
+            $this->fail('Expected ComparisonFailure was not thrown');
+        } catch (ComparisonFailure) {
+        }
+
+        $exception = null;
+
+        try {
+            $this->comparator->assertEquals($expected, $actual, 0.0, false, false, $processed);
+            $this->comparator->assertEquals($actual, $expected, 0.0, false, false, $processed);
+        } catch (ComparisonFailure $exception) {
+        }
+
+        $this->assertNull($exception, 'A pair that is already present in $processed must not be compared again, regardless of order');
     }
 }

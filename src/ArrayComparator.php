@@ -155,6 +155,10 @@ class ArrayComparator extends Comparator
                 }
 
                 $equal = false;
+
+                // The stack trace of the failure may refer to $processed, which
+                // would then be copied when the next pair of objects is recorded
+                unset($e);
             }
         }
 

@@ -10,8 +10,8 @@
 namespace SebastianBergmann\Comparator;
 
 use function assert;
-use function in_array;
 use function is_object;
+use function spl_object_id;
 use function sprintf;
 use function substr_replace;
 use SebastianBergmann\Exporter\Exporter;
@@ -55,12 +55,9 @@ class ObjectComparator extends ArrayComparator
         }
 
         // don't compare twice to allow for cyclic dependencies
-        if (in_array([$actual, $expected], $processed, true) ||
-            in_array([$expected, $actual], $processed, true)) {
+        if ($this->alreadyProcessed($expected, $actual, $processed)) {
             return;
         }
-
-        $processed[] = [$actual, $expected];
 
         // don't compare objects if they are identical
         // this helps to avoid the error "maximum function nesting level reached"
@@ -94,5 +91,28 @@ class ObjectComparator extends ArrayComparator
     protected function toArray(object $object): array
     {
         return (new Exporter)->toArray($object);
+    }
+
+    /**
+     * Records a pair of objects and returns whether it had been recorded before.
+     *
+     * The order of the two objects does not matter. The objects are part of the
+     * recorded value so that they are not freed: PHP would then reuse their IDs.
+     *
+     * @param array<mixed> $processed
+     */
+    final protected function alreadyProcessed(object $expected, object $actual, array &$processed): bool
+    {
+        $expectedId = spl_object_id($expected);
+        $actualId   = spl_object_id($actual);
+
+        if (isset($processed[$actualId . '-' . $expectedId]) ||
+            isset($processed[$expectedId . '-' . $actualId])) {
+            return true;
+        }
+
+        $processed[$actualId . '-' . $expectedId] = [$actual, $expected];
+
+        return false;
     }
 }

@@ -19,6 +19,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+use WeakReference;
 
 #[CoversClass(ArrayComparator::class)]
 #[UsesClass(Comparator::class)]
@@ -488,6 +489,54 @@ final class ArrayComparatorTest extends TestCase
         $this->expectExceptionMessage('Failed asserting that two arrays are equal');
 
         $this->comparator->assertEquals($expected, $actual, $delta, $canonicalize);
+    }
+
+    public function testFreesTheFailureOfAnElementBeforeComparingTheNextElement(): void
+    {
+        $elementComparator = new class extends Comparator
+        {
+            /**
+             * @var list<bool>
+             */
+            public array $previousFailureWasFreed = [];
+
+            /**
+             * @var ?WeakReference<ComparisonFailure>
+             */
+            private ?WeakReference $previousFailure = null;
+
+            public function accepts(mixed $expected, mixed $actual): bool
+            {
+                return true;
+            }
+
+            public function assertEquals(mixed $expected, mixed $actual, float $delta = 0.0, bool $canonicalize = false, bool $ignoreCase = false): void
+            {
+                if ($this->previousFailure !== null) {
+                    $this->previousFailureWasFreed[] = $this->previousFailure->get() === null;
+                }
+
+                $failure = new ComparisonFailure($expected, $actual, '', '');
+
+                $this->previousFailure = WeakReference::create($failure);
+
+                throw $failure;
+            }
+        };
+
+        $factory = new Factory;
+        $factory->register($elementComparator);
+
+        $comparator = new ArrayComparator;
+        $comparator->setFactory($factory);
+
+        try {
+            $comparator->assertEquals([1, 2, 3], [4, 5, 6]);
+            $this->fail('Expected ComparisonFailure not thrown');
+        } catch (ComparisonFailure) {
+        }
+
+        $this->assertSame([true, true], $elementComparator->previousFailureWasFreed);
     }
 
     /**

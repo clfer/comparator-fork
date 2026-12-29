@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\Comparator;
 
+use function spl_object_id;
 use DateTime;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -201,7 +202,13 @@ final class DateTimeComparatorTest extends TestCase
         $expected = new DateTimeImmutable('2026-05-20 00:00:00', new DateTimeZone('UTC'));
         $actual   = new DateTimeImmutable('2026-05-19 00:00:00', new DateTimeZone('UTC'));
 
-        $processed = [[$actual, $expected]];
+        $processed = [];
+
+        try {
+            (new DateTimeComparator)->assertEquals($expected, $actual, 0.0, false, false, $processed);
+            $this->fail('Expected ComparisonFailure was not thrown');
+        } catch (ComparisonFailure) {
+        }
 
         $exception = null;
 
@@ -221,7 +228,13 @@ final class DateTimeComparatorTest extends TestCase
         $expected = new DateTimeImmutable('2026-05-20 00:00:00', new DateTimeZone('UTC'));
         $actual   = new DateTimeImmutable('2026-05-19 00:00:00', new DateTimeZone('UTC'));
 
-        $processed = [[$expected, $actual]];
+        $processed = [];
+
+        try {
+            (new DateTimeComparator)->assertEquals($actual, $expected, 0.0, false, false, $processed);
+            $this->fail('Expected ComparisonFailure was not thrown');
+        } catch (ComparisonFailure) {
+        }
 
         $exception = null;
 
@@ -249,6 +262,9 @@ final class DateTimeComparatorTest extends TestCase
         } catch (ComparisonFailure) {
         }
 
-        $this->assertSame([[$actual, $expected]], $processed);
+        $this->assertSame(
+            [spl_object_id($actual) . '-' . spl_object_id($expected) => [$actual, $expected]],
+            $processed,
+        );
     }
 }
