@@ -11,7 +11,6 @@ namespace SebastianBergmann\Comparator;
 
 use function abs;
 use function assert;
-use function in_array;
 use DateInterval;
 use DateTimeImmutable;
 
@@ -41,12 +40,9 @@ final class DateIntervalComparator extends ObjectComparator
         assert($expected instanceof DateInterval);
         assert($actual instanceof DateInterval);
 
-        if (in_array([$actual, $expected], $processed, true) ||
-            in_array([$expected, $actual], $processed, true)) {
+        if ($this->alreadyProcessed($expected, $actual, $processed)) {
             return;
         }
-
-        $processed[] = [$actual, $expected];
 
         if (abs($this->toSeconds($expected) - $this->toSeconds($actual)) > abs($delta)) {
             throw new ComparisonFailure(

@@ -9,6 +9,7 @@
  */
 namespace SebastianBergmann\Comparator;
 
+use function spl_object_id;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -137,7 +138,13 @@ final class DateIntervalComparatorTest extends TestCase
         $expected = new DateInterval('PT1S');
         $actual   = new DateInterval('PT2S');
 
-        $processed = [[$actual, $expected]];
+        $processed = [];
+
+        try {
+            (new DateIntervalComparator)->assertEquals($expected, $actual, 0.0, false, false, $processed);
+            $this->fail('Expected ComparisonFailure was not thrown');
+        } catch (ComparisonFailure) {
+        }
 
         $exception = null;
 
@@ -157,7 +164,13 @@ final class DateIntervalComparatorTest extends TestCase
         $expected = new DateInterval('PT1S');
         $actual   = new DateInterval('PT2S');
 
-        $processed = [[$expected, $actual]];
+        $processed = [];
+
+        try {
+            (new DateIntervalComparator)->assertEquals($actual, $expected, 0.0, false, false, $processed);
+            $this->fail('Expected ComparisonFailure was not thrown');
+        } catch (ComparisonFailure) {
+        }
 
         $exception = null;
 
@@ -185,6 +198,9 @@ final class DateIntervalComparatorTest extends TestCase
         } catch (ComparisonFailure) {
         }
 
-        $this->assertSame([[$actual, $expected]], $processed);
+        $this->assertSame(
+            [spl_object_id($actual) . '-' . spl_object_id($expected) => [$actual, $expected]],
+            $processed,
+        );
     }
 }
